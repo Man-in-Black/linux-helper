@@ -1,0 +1,124 @@
+cat > /etc/update-motd.d/99-admin-intelligence << "EOF"
+#!/bin/bash
+
+bold="\\033[1m"
+reset="\\033[0m"
+rot="\\033[31m"
+gruen="\\033[32m"
+gelb="\\033[33m"
+
+CONFIG_FILE="/etc/motd-config-admin-intelligence"
+if [ ! -f "$CONFIG_FILE" ]; then
+  if [ -t 0 ]; then
+    echo "Erste Einrichtung der MOTD fuer Admin Intelligence. Bitte Werte eingeben:"
+    read -p "Kunde: " kunde
+    read -p "DNS: " dns
+    read -p "Standort: " standort
+    read -p "Zweck: " zweck
+    
+    # Template erstellen
+    cat > "$CONFIG_FILE" << CONFIG_EOF
+KUNDE="${kunde}"
+DNS="${dns}"
+STANDORT="${standort}"
+ZWECK="${zweck}"
+INFO_COUNT=0
+CONFIG_EOF
+    
+    # Interaktive Info-Pflege
+    echo ""
+    echo -e "${bold}Wichtige Informationen interaktiv pflegen:${reset}"
+    echo "================================================"
+    info_num=1
+    while true; do
+      echo -n "Info $info_num eingeben (Leer=Ende): "
+      read info_text
+      if [ -z "$info_text" ]; then
+        break
+      fi
+      echo "INFO_${info_num}=\"${info_text}\"" >> "$CONFIG_FILE"
+      ((info_num++))
+    done
+    
+    if [ $((info_num-1)) -gt 0 ]; then
+      sed -i "s/INFO_COUNT=0/INFO_COUNT=$((info_num-1))/" "$CONFIG_FILE"
+    fi
+    
+    echo "Konfiguration gespeichert in $CONFIG_FILE"
+    echo "MOTD-Vorschau folgt:"
+    echo "---"
+  else
+    echo -e "${rot}${bold}╔═══════════════════════════════════════════╗${reset}"
+    echo -e "${rot}${bold}║ Bitte 'run-parts /etc/update-motd.d/'     ║${reset}"
+    echo -e "${rot}${bold}║ ausführen um die MOTD zu konfigurieren!   ║${reset}"
+    echo -e "${rot}${bold}╚═══════════════════════════════════════════╝${reset}"
+    exit 0
+  fi
+fi
+
+. "$CONFIG_FILE"
+
+echo -e "░█▀█░█▀▄░█▄█░▀█▀░█▀█                            "
+echo -e "░█▀█░█░█░█░█░░█░░█░█                            "
+echo -e "░▀░▀░▀▀░░▀░▀░▀▀▀░▀░▀                            "
+echo -e "░▀█▀░█▀█░▀█▀░█▀▀░█░░░█░░░▀█▀░█▀▀░█▀▀░█▀█░█▀▀░█▀▀"
+echo -e "░░█░░█░█░░█░░█▀▀░█░░░█░░░░█░░█░█░█▀▀░█░█░█░░░█▀▀"
+echo -e "░▀▀▀░▀░▀░░▀░░▀▀▀░▀▀▀░▀▀▀░▀▀▀░▀▀▀░▀▀▀░▀░▀░▀▀▀░▀▀▀"
+echo -e "░█▀▀░█▄█░█▀▄░█░█                                "
+echo -e "░█░█░█░█░█▀▄░█▀█                                "
+echo -e "░▀▀▀░▀░▀░▀▀░░▀░▀                                "
+echo -e "------------------------------------------------"
+echo -e "            generelle Informationen:"
+echo -e "            ========================"
+echo -e "- Kunde: ${bold}${KUNDE}${reset}"
+echo -e "- DNS: ${bold}${DNS}${reset}"
+echo -e "- Standort: ${bold}${STANDORT}${reset}"
+echo -e "- Zweck: ${bold}${ZWECK}${reset}"
+echo -e "------------------------------------------------"
+
+# Checks hinzufügen
+echo -e "            ${bold}${gelb}Status Prüfungen:${reset}"
+echo -e "            ================="
+
+# Checkmk Agent
+if dpkg -l 2>/dev/null | grep -q '^ii.*check-mk-agent'; then
+  echo -e "${gruen}- ✅ Checkmk Agent: installiert${reset}"
+else
+  echo -e "${rot}- ❌ Checkmk Agent: NICHT installiert${reset}"
+fi
+
+# BORG
+if dpkg -l 2>/dev/null | grep -q '^ii.*borgbackup' && [ -f /sicherung/borg_backup.sh ]; then
+  echo -e "${gruen}- ✅ BORG: installiert, Config vorhanden${reset}"
+else
+  echo -e "${rot}- ❌ BORG: fehlt Paket oder /sicherung/borg_backup.sh${reset}"
+fi
+
+# Sicherungsscript
+if [ -f /etc/ai/sicherung.sh ]; then
+  echo -e "${gruen}- ✅ Sicherung: /etc/ai/sicherung.sh vorhanden${reset}"
+else
+  echo -e "${rot}- ❌ Sicherung: /etc/ai/sicherung.sh fehlt${reset}"
+fi
+
+echo -e "------------------------------------------------"
+echo -e "            ${bold}${rot}wichtige Informationen:"
+echo -e "            ======================="
+
+# Infos anzeigen
+if [ "${INFO_COUNT:-0}" -gt 0 ] 2>/dev/null; then
+  for ((i=1; i<=INFO_COUNT; i++)); do
+    info_var="INFO_$i"
+    if [ -n "${!info_var}" ]; then
+      echo -e "- ${!info_var}"
+    fi
+  done
+else
+  echo -e "- keine wichtigen Infos hinterlegt"
+fi
+echo -e "${reset}------------------------------------------------"
+EOF
+
+chmod +x /etc/update-motd.d/99-admin-intelligence
+chmod -x /etc/update-motd.d/10-help-text /etc/update-motd.d/91-contract-ua-esm-status /etc/update-motd.d/50-motd-news # Optional deaktivieren
+run-parts /etc/update-motd.d/
